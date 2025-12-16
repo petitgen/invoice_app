@@ -12,7 +12,9 @@ const adminRoutes = require('./routes/admin');
 const analyticsRoutes = require('./routes/analytics');
 const secureLogger = require('./lib/secureLogger');
 const SecurityConfig = require('./lib/security');
+// exit(1);
 const { HealthMonitor, requestLogger, errorTracker, performanceMonitor } = require('./lib/monitoring');
+
 
 // Validate security configuration
 SecurityConfig.validateEnvironment();
@@ -89,8 +91,19 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
-// Replace the previous route handlers
-app.use('*', notFoundHandler);
+// 404 handler for undefined routes
+app.use('*', (req, res) => {
+  secureLogger.info('Route not found', { 
+    path: req.originalUrl,
+    method: req.method,
+    correlationId: req.correlationId 
+  });
+  res.status(404).json({ 
+    error: 'Route not found',
+    path: req.originalUrl,
+    correlationId: req.correlationId
+  });
+});
 
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -115,6 +128,14 @@ app.use((err, req, res, next) => {
 const Database = require('./database');
 const healthMonitor = new HealthMonitor(app, Database.db);
 
+Database.initialize().then(() => {
+  secureLogger.info('Database initialized successfully');
+}).catch((err) => {
+  secureLogger.error('Database initialization failed:', { error: err.message });
+  process.exit(1);
+});
+
+// console.log('Start listening on port', PORT);
 const server = app.listen(PORT, '0.0.0.0', () => {
   secureLogger.info(`🚀 Server running on http://localhost:${PORT}`);
   secureLogger.info(`📊 API available at http://localhost:${PORT}/api`);
